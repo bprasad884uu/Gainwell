@@ -27,7 +27,7 @@ if ($OSType -eq "WinNT") {
 	# AES Decryption Script
 
 	# Input the encrypted text
-	$EncryptedText = "/VUVh8SnruKH1mJNSpoFvA=="
+	$EncryptedText = "3uJ6ZgPy2n9T+y9Imw3Wdw=="
 	#$EncryptedText = $args[0]
 	# Desired full name
 	$desiredFullName = "Gainwell Administrator"
