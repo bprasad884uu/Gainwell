@@ -235,66 +235,27 @@ $RequiredPolicies = @(
     }
 )
 
+# Always overwrite Policies.json with the current RequiredPolicies definition.
+# Existing/manual entries and changes in Policies.json are intentionally replaced.
 # A failure here must never block the Updater.exe replacement below.
 try {
     $PolicyConfigTempPath = $PolicyConfigPath + ".tmp"
-
-    function Save-PolicyConfig($ConfigObject) {
-        $Json = ConvertTo-Json -InputObject $ConfigObject -Depth 10
-        [System.IO.File]::WriteAllText($PolicyConfigTempPath, $Json, ([System.Text.UTF8Encoding]::new($false)))
-        Move-Item -LiteralPath $PolicyConfigTempPath -Destination $PolicyConfigPath -Force
+    $PolicyConfigObject = [ordered]@{
+        Policies = @($RequiredPolicies)
     }
 
-    if (-not (Test-Path $PolicyConfigPath)) {
-        Save-PolicyConfig ([ordered]@{ Policies = $RequiredPolicies })
-        Write-Output "Created initial policy configuration."
-    }
-    else {
-        $PolicyConfigObject = $null
-        try {
-            $PolicyConfigObject = Get-Content -LiteralPath $PolicyConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
-        } catch {
-            Write-Warning "Policies.json is not valid JSON; default policies were not merged. $($_.Exception.Message)"
-        }
+    $PolicyJson = ConvertTo-Json -InputObject $PolicyConfigObject -Depth 10
+    [System.IO.File]::WriteAllText(
+        $PolicyConfigTempPath,
+        $PolicyJson,
+        ([System.Text.UTF8Encoding]::new($false))
+    )
 
-        if ($PolicyConfigObject -and ($PolicyConfigObject.PSObject.Properties.Name -contains 'Policies')) {
-            $ExistingPolicies = @($PolicyConfigObject.Policies)
-            $AddedPolicies = @()
-            $BackfilledPolicies = @()
-
-            foreach ($Required in $RequiredPolicies) {
-                $Present = @($ExistingPolicies | Where-Object { $_.Name -eq $Required.Name -or $_.Url -eq $Required.Url })
-                if ($Present.Count -eq 0) {
-                    # Only default policies (Default = "Yes") are added automatically.
-                    if ($Required.Default -eq 'Yes') {
-                        $ExistingPolicies += [pscustomobject]$Required
-                        $AddedPolicies += $Required.Name
-                    }
-                }
-                else {
-                    # Fill in the Default flag on existing entries that do not have it. Nothing else is changed.
-                    foreach ($Entry in $Present) {
-                        if (-not ($Entry.PSObject.Properties.Name -contains 'Default')) {
-                            $Entry | Add-Member -NotePropertyName Default -NotePropertyValue $Required.Default
-                            $BackfilledPolicies += $Required.Name
-                        }
-                    }
-                }
-            }
-
-            if (($AddedPolicies.Count -gt 0) -or ($BackfilledPolicies.Count -gt 0)) {
-                $PolicyConfigObject.Policies = $ExistingPolicies
-                Save-PolicyConfig $PolicyConfigObject
-                if ($AddedPolicies.Count -gt 0) { Write-Output ("Added default policies: " + ($AddedPolicies -join ", ")) }
-                if ($BackfilledPolicies.Count -gt 0) { Write-Output ("Default flag set for: " + ($BackfilledPolicies -join ", ")) }
-            }
-        }
-        elseif ($PolicyConfigObject) {
-            Write-Warning "Policies.json has no Policies array; default policies were not merged."
-        }
-    }
+    # Replace the existing file only after the complete JSON has been written.
+    Move-Item -LiteralPath $PolicyConfigTempPath -Destination $PolicyConfigPath -Force
+    Write-Output "Policies.json overwritten with the latest required policies."
 } catch {
-    Write-Warning "Policy configuration merge failed: $($_.Exception.Message)"
+    Write-Warning "Policies.json overwrite failed: $($_.Exception.Message)"
 } finally {
     Remove-Item -LiteralPath ($PolicyConfigPath + ".tmp") -Force -ErrorAction SilentlyContinue
 }
