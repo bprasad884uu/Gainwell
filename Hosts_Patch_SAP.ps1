@@ -1,16 +1,16 @@
 <#
 .SYNOPSIS
-  Replace Windows "hosts" and "services" files with provided content, with backup and restore support.
+  Merge missing entries into Windows "hosts" and "services" files, with backup and restore support.
 
 .DESCRIPTION
   - Creates backups at:
       C:\Windows\System32\drivers\etc\hosts.bak
       C:\Windows\System32\drivers\etc\services.bak
     (backups are only created once; existing .bak files are left alone)
-  - Replaces the files with the embedded content (ASCII encoding).
+  - Preserves existing entries and appends only missing hostnames and service mappings.
   - Use -Restore to restore from the .bak files.
 .EXAMPLE
-  .\Replace-HostsAndServices.ps1           # replace (must be run as Admin)
+  .\Replace-HostsAndServices.ps1           # add missing entries (must be run as Admin)
   .\Replace-HostsAndServices.ps1 -Restore  # restore from backups
 #>
 
@@ -30,23 +30,33 @@ $hostsBak    = Join-Path $etcLoc "hosts.bak"
 $servicesPath= Join-Path $etcLoc "services"
 $servicesBak = Join-Path $etcLoc "services.bak"
 
-function Create-BackupIfMissing {
+function Create-Backup {
     param($SourcePath, $BackupPath)
-    if (-not (Test-Path $SourcePath)) {
-        Write-Warning "Source file not found: $SourcePath. Skipping backup."
-        return
+
+    if (-not (Test-Path -LiteralPath $SourcePath)) {
+        throw "Source file not found: $SourcePath"
     }
-    if (-not (Test-Path $BackupPath)) {
-        try {
-            Copy-Item -Path $SourcePath -Destination $BackupPath -Force
-            Write-Host "Backup created: $BackupPath"
-        } catch {
-            Write-Error "Failed to create backup for $SourcePath -> $_"
-            throw
-        }
-    } else {
-        Write-Host "Backup already exists: $BackupPath"
+
+    $backupAlreadyExisted = Test-Path -LiteralPath $BackupPath
+    $destination = $BackupPath
+
+    # Keep the first .bak as the restore point. If it already exists,
+    # create a separate timestamped backup of the current file.
+    if ($backupAlreadyExisted) {
+        $timestamp = Get-Date -Format 'yyyyMMdd_HHmmss_fff'
+        $baseName = [System.IO.Path]::GetFileNameWithoutExtension($BackupPath)
+        $extension = [System.IO.Path]::GetExtension($BackupPath)
+        $destination = Join-Path (Split-Path -Parent $BackupPath) ("{0}_{1}{2}" -f $baseName, $timestamp, $extension)
     }
+
+    try {
+        Copy-Item -LiteralPath $SourcePath -Destination $destination -ErrorAction Stop
+    } catch {
+        Write-Error "Failed to create backup for $SourcePath -> $_"
+        throw
+    }
+
+    return $backupAlreadyExisted
 }
 
 function Restore-FromBackup {
@@ -72,9 +82,10 @@ if ($Restore) {
     exit 0
 }
 
-# Create backups (only if missing)
-Create-BackupIfMissing -SourcePath $hostsPath -BackupPath $hostsBak
-Create-BackupIfMissing -SourcePath $servicesPath -BackupPath $servicesBak
+# Back up both current files before merging.
+$hostsBackupExisted = Create-Backup -SourcePath $hostsPath -BackupPath $hostsBak
+$servicesBackupExisted = Create-Backup -SourcePath $servicesPath -BackupPath $servicesBak
+$existingBackupFound = $hostsBackupExisted -or $servicesBackupExisted
 
 # New hosts content (as provided)
 $newHostsContent = @"
@@ -124,6 +135,12 @@ $newHostsContent = @"
 10.131.51.140 tiplcrm.tiplindia.com
 ##S`/4 Hana
 172.25.4.102	vhgazps4ci.sap.gainwellindia.com
+##TIL
+192.200.9.91    kmtnewtest.com  kmtnewtest
+192.200.9.94    tilprod.com
+192.200.9.151   testplc.com
+192.200.9.105   prodplc.com
+10.134.0.22     tilquaorcldbsrv.til.com
 "@
 
 # New services content (as provided)
@@ -593,24 +610,177 @@ sapgw98  3398/tcp
 sapgw99  3399/tcp
 "@
 
-# Write the new content (ASCII encoding)
+# Merge only missing entries. Existing file content is never replaced.
+function Add-MissingHostsEntries {
+    param(
+        [string]$TargetPath,
+        [string]$DesiredContent
+    )
+
+    $existingText = if (Test-Path -LiteralPath $TargetPath) {
+        Get-Content -LiteralPath $TargetPath -Raw
+    } else {
+        ""
+    }
+
+    # Hostnames are case-insensitive. An existing hostname is left untouched,
+    # even if the embedded data specifies a different IP address.
+    $existingNames = [System.Collections.Generic.HashSet[string]]::new(
+        [System.StringComparer]::OrdinalIgnoreCase
+    )
+
+    foreach ($line in ($existingText -split "`r?`n")) {
+        $data = ($line -split '#', 2)[0].Trim()
+        if (-not $data) { continue }
+
+        $parts = $data -split '\s+'
+        if ($parts.Count -lt 2) { continue }
+
+        foreach ($name in $parts[1..($parts.Count - 1)]) {
+            if ($name) { [void]$existingNames.Add($name) }
+        }
+    }
+
+    $additions = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($line in ($DesiredContent -split "`r?`n")) {
+        $data = ($line -split '#', 2)[0].Trim()
+        if (-not $data) { continue }
+
+        $parts = $data -split '\s+'
+        if ($parts.Count -lt 2) { continue }
+
+        $ip = $parts[0]
+        $missingNames = @(
+            foreach ($name in $parts[1..($parts.Count - 1)]) {
+                if (-not $existingNames.Contains($name)) { $name }
+            }
+        )
+
+        if ($missingNames.Count -gt 0) {
+            $additions.Add("$ip`t$($missingNames -join ' ')")
+            foreach ($name in $missingNames) {
+                [void]$existingNames.Add($name)
+            }
+        }
+    }
+
+    if ($additions.Count -eq 0) {
+        return 0
+    }
+
+    if ($existingText.Length -gt 0 -and -not $existingText.EndsWith("`n")) {
+        Add-Content -LiteralPath $TargetPath -NoNewline -Value "`r`n" -Encoding ASCII
+    }
+    Add-Content -LiteralPath $TargetPath -Value $additions.ToArray() -Encoding ASCII
+    return $additions.Count
+}
+
+function Add-MissingServicesEntries {
+    param(
+        [string]$TargetPath,
+        [string]$DesiredContent
+    )
+
+    $existingText = if (Test-Path -LiteralPath $TargetPath) {
+        Get-Content -LiteralPath $TargetPath -Raw
+    } else {
+        ""
+    }
+
+    # A service mapping is identified by name + port + protocol.
+    # Aliases are also indexed so the same mapping is not added twice.
+    $existingMappings = [System.Collections.Generic.HashSet[string]]::new(
+        [System.StringComparer]::OrdinalIgnoreCase
+    )
+
+    foreach ($line in ($existingText -split "`r?`n")) {
+        $data = ($line -split '#', 2)[0].Trim()
+        if (-not $data) { continue }
+
+        $parts = $data -split '\s+'
+        if ($parts.Count -lt 2 -or $parts[1] -notmatch '^(\d+)/([a-zA-Z]+)$') {
+            continue
+        }
+
+        $portProtocol = "$($Matches[1])/$($Matches[2].ToLowerInvariant())"
+        $names = @($parts[0]) + @($parts | Select-Object -Skip 2)
+        foreach ($name in $names) {
+            [void]$existingMappings.Add("$($name.ToLowerInvariant())|$portProtocol")
+        }
+    }
+
+    $additions = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($line in ($DesiredContent -split "`r?`n")) {
+        $comment = ""
+        $commentIndex = $line.IndexOf('#')
+        $data = $line
+        if ($commentIndex -ge 0) {
+            $data = $line.Substring(0, $commentIndex).Trim()
+            $comment = $line.Substring($commentIndex).Trim()
+        } else {
+            $data = $line.Trim()
+        }
+
+        if (-not $data) { continue }
+        $parts = $data -split '\s+'
+        if ($parts.Count -lt 2 -or $parts[1] -notmatch '^(\d+)/([a-zA-Z]+)$') {
+            continue
+        }
+
+        $portProtocol = "$($Matches[1])/$($Matches[2].ToLowerInvariant())"
+        $names = @($parts[0]) + @($parts | Select-Object -Skip 2)
+        $missingNames = @(
+            foreach ($name in $names) {
+                $key = "$($name.ToLowerInvariant())|$portProtocol"
+                if (-not $existingMappings.Contains($key)) { $name }
+            }
+        )
+
+        if ($missingNames.Count -gt 0) {
+            $newLine = "$($missingNames[0])`t$portProtocol"
+            if ($missingNames.Count -gt 1) {
+                $remainingAliases = @($missingNames | Select-Object -Skip 1) -join ' '
+                $newLine += "`t$remainingAliases"
+            }
+            if ($comment) { $newLine += "`t$comment" }
+            $additions.Add($newLine)
+
+            foreach ($name in $missingNames) {
+                [void]$existingMappings.Add("$($name.ToLowerInvariant())|$portProtocol")
+            }
+        }
+    }
+
+    if ($additions.Count -eq 0) {
+        return 0
+    }
+
+    if ($existingText.Length -gt 0 -and -not $existingText.EndsWith("`n")) {
+        Add-Content -LiteralPath $TargetPath -NoNewline -Value "`r`n" -Encoding ASCII
+    }
+    Add-Content -LiteralPath $TargetPath -Value $additions.ToArray() -Encoding ASCII
+    return $additions.Count
+}
+
 try {
-    Set-Content -Path $hostsPath -Value $newHostsContent -Force -Encoding ASCII
-    Write-Host "Replaced hosts file: $hostsPath"
+    $hostsAdded = Add-MissingHostsEntries -TargetPath $hostsPath -DesiredContent $newHostsContent
 } catch {
-    Write-Error "Failed to write hosts file: $_"
+    Write-Error "Failed to merge hosts file: $_"
     throw
 }
 
 try {
-    Set-Content -Path $servicesPath -Value $newServicesContent -Force -Encoding ASCII
-    Write-Host "Replaced services file: $servicesPath"
+    $servicesAdded = Add-MissingServicesEntries -TargetPath $servicesPath -DesiredContent $newServicesContent
 } catch {
-    Write-Error "Failed to write services file: $_"
+    Write-Error "Failed to merge services file: $_"
     throw
 }
 
-Write-Host "Operation completed. Backups are kept at:"
-Write-Host " - $hostsBak"
-Write-Host " - $servicesBak"
-Write-Host "Use this script with -Restore to revert to the backups."
+if ($existingBackupFound) {
+    Write-Host "Backup: Original files are backed up. Existing backup found; additional backup created."
+} else {
+    Write-Host "Backup: Original files are backed up."
+}
+Write-Host "Updated: Hosts ($hostsAdded), Services ($servicesAdded)"
