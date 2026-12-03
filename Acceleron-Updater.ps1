@@ -159,7 +159,7 @@ $RequiredPolicies = @(
         Files = @("C:\Windows\System32\drivers\etc\hosts")
         Tasks = @()
         Services = @()
-        Default = "Yes"
+        Default = "No"
     },
     [ordered]@{
         Name = "Winget"
