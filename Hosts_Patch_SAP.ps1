@@ -141,6 +141,9 @@ $newHostsContent = @"
 192.200.9.151   testplc.com
 192.200.9.105   prodplc.com
 10.134.0.22     tilquaorcldbsrv.til.com
+##TC
+10.208.50.192   PLMPRDSRV
+10.208.50.239   PLMQA
 "@
 
 # New services content (as provided)
