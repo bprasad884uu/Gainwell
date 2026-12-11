@@ -23,7 +23,7 @@ $RegPath            = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall
 # Calculate folder size in KB
 $EstimatedSize = [math]::Ceiling(((Get-ChildItem $BaseDir -Recurse -File | Measure-Object Length -Sum).Sum) / 1KB)
 
-$UninstallCmd = 'powershell.exe -ExecutionPolicy Bypass -NoProfile -Command "$ErrorActionPreference = ''SilentlyContinue''; schtasks.exe /End /TN ''App Locker - Interactive User'' 2>$null; Start-Sleep -Seconds 2; schtasks.exe /Delete /TN ''App Locker - Interactive User'' /F 2>$null; Stop-Process -Name applocker,runtimesvc -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 5; Remove-ItemProperty -Path ''HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'' -Name ''AppLockerWatchdog'' -ErrorAction SilentlyContinue; Remove-Item -Path ''HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\AppLocker'' -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -Path ''C:\Windows\System32\Acceleron\Applocker'' -Recurse -Force -ErrorAction SilentlyContinue"'
+$UninstallCmd = 'powershell.exe -ExecutionPolicy Bypass -NoProfile -Command "$ErrorActionPreference = ''SilentlyContinue''; schtasks.exe /End /TN ''App Locker - Interactive User'' 2>$null; Start-Sleep -Seconds 2; schtasks.exe /Delete /TN ''App Locker - Interactive User'' /F 2>$null; Stop-Process -Name applocker,runtimesvc -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 5; Remove-ItemProperty -Path ''HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'' -Name ''AppLockerWatchdog'' -ErrorAction SilentlyContinue; Remove-Item -Path ''HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\AppLocker'' -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -Path ''HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\AppLocker.exe'' -Force -ErrorAction SilentlyContinue; $k=[Microsoft.Win32.Registry]::LocalMachine.OpenSubKey(''SYSTEM\CurrentControlSet\Control\Session Manager\Environment'',$true); $p=$k.GetValue(''Path'','''',[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames); $k.SetValue(''Path'',(($p -split '';'' | Where-Object { $_ -and $_.TrimEnd(''\'') -ne ''C:\Windows\System32\Acceleron\Applocker'' }) -join '';''),[Microsoft.Win32.RegistryValueKind]::ExpandString); $k.Close(); Remove-Item -Path ''C:\Windows\System32\Acceleron\Applocker'' -Recurse -Force -ErrorAction SilentlyContinue"'
 
 $BlockUninstallCmd = 'powershell.exe -ExecutionPolicy Bypass -NoProfile -Command "`$ErrorActionPreference = ''SilentlyContinue''; Stop-Process -Name appblocker,svcapp -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 2; schtasks.exe /Delete /TN ''App Blocker - Interactive User'' /F 2>`$null; Remove-ItemProperty -Path ''HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'' -Name ''AppBlockerWatchdog'' -ErrorAction SilentlyContinue; Remove-Item -Path ''HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\AppBlocker'' -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -Path ''C:\Windows\System32\Acceleron\Appblocker'' -Recurse -Force -ErrorAction SilentlyContinue"'
 
@@ -606,6 +606,45 @@ New-ItemProperty $RegPath NoRepair         -Value 1               -PropertyType 
 New-ItemProperty $RegPath EstimatedSize    -Value $EstimatedSize  -PropertyType DWord -Force | Out-Null
 New-ItemProperty $RegPath Comments         -Value "Bishnu Prasad Panigrahi" -PropertyType String -Force | Out-Null
 New-ItemProperty $RegPath UninstallString  -Value $UninstallCmd  -PropertyType String -Force | Out-Null
+
+# ------------------------------------------------------------
+# Run AppLocker by name from cmd, PowerShell and Win+R (system-wide)
+# ------------------------------------------------------------
+
+if ($IsSystem -or $IsAdmin) {
+    try {
+        # 1) Machine PATH: "applocker" works in new cmd / PowerShell windows for every user.
+        $envKey  = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Control\Session Manager\Environment', $true)
+        $rawPath = [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+
+        $onPath = $false
+        foreach ($entry in ($rawPath -split ';')) {
+            if ($entry.Trim().TrimEnd('\') -ieq $BaseDir.TrimEnd('\')) { $onPath = $true; break }
+        }
+
+        if (-not $onPath) {
+            $newPath = ($rawPath.TrimEnd(';') + ';' + $BaseDir).TrimStart(';')
+            $envKey.SetValue('Path', $newPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+            Write-Host "Added $BaseDir to the system PATH."
+
+            # Tell running programs (Explorer, new shells) that the environment changed.
+            if (-not ("AcceleronAppLocker.EnvBroadcast" -as [type])) {
+                Add-Type -Namespace AcceleronAppLocker -Name EnvBroadcast -MemberDefinition '[DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)] public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);'
+            }
+            $broadcastResult = [UIntPtr]::Zero
+            [void][AcceleronAppLocker.EnvBroadcast]::SendMessageTimeout([IntPtr]0xFFFF, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$broadcastResult)
+        }
+        $envKey.Close()
+
+        # 2) App Paths: "applocker" also works in Win+R and Start > Run.
+        $AppPathKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\AppLocker.exe"
+        if (-not (Test-Path $AppPathKey)) { New-Item -Path $AppPathKey -Force | Out-Null }
+        Set-ItemProperty -Path $AppPathKey -Name '(default)' -Value $AppLockerPath
+        New-ItemProperty -Path $AppPathKey -Name Path -Value $BaseDir -PropertyType String -Force | Out-Null
+    } catch {
+        Write-Host "Could not register the applocker command: $($_.Exception.Message)"
+    }
+}
 
 # ------------------------------------------------------------
 # Windows API
