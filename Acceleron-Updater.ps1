@@ -198,6 +198,17 @@ $RequiredPolicies = @(
         Default = "Yes"
     },
     [ordered]@{
+        Name = "PasswordPolicy"
+        Message = "Applying Password Policy"
+        Url = "https://github.com/bprasad884uu/Gainwell/raw/refs/heads/main/Password/Gainwell-Password-Policy.ps1"
+        RepoPath = "Password/Gainwell-Password-Policy.ps1"
+        StateFile = "Gainwell-Password-Policy.sha"
+        Files = @()
+        Tasks = @()
+        Services = @()
+        Default = "Yes"
+    },
+    [ordered]@{
         Name = "Password"
         Message = "Applying Administrator Password"
         Url = "https://github.com/bprasad884uu/Gainwell/raw/refs/heads/main/Password/GWGPassword.ps1"
