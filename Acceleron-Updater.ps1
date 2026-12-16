@@ -518,6 +518,40 @@ if ($Task.State -eq 'Running') {
     Start-ScheduledTask -TaskName $UpdaterTaskName -ErrorAction Stop
 }
 
+# -----------------------------
+# System-wide Winget Support
+# -----------------------------
+
+$Launcher = @'
+@echo off
+setlocal
+
+for /f "delims=" %%I in ('powershell.exe -NoProfile -Command "$p=Get-AppxPackage -AllUsers Microsoft.DesktopAppInstaller | Sort-Object Version -Descending | Select-Object -First 1; if($p){$p.InstallLocation}"') do set "WINGET_DIR=%%I"
+
+if not defined WINGET_DIR (
+    echo ERROR: Microsoft Desktop App Installer not found.
+    exit /b 1
+)
+
+if not exist "%WINGET_DIR%\winget.exe" (
+    echo ERROR: winget.exe not found.
+    exit /b 1
+)
+
+"%WINGET_DIR%\winget.exe" %*
+exit /b %ERRORLEVEL%
+'@
+
+$LauncherPath = "$env:windir\System32\winget.cmd"
+
+Set-Content -Path $LauncherPath -Value $Launcher -Encoding ASCII
+
+Write-Host "Created: $LauncherPath"
+Write-Host "Testing launcher..."
+
+& $LauncherPath upgrade --all
+
+
 # ------------------------------------------------------------
 # Final output only
 # ------------------------------------------------------------
