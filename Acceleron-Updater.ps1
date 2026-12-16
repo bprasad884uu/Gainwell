@@ -549,6 +549,29 @@ Set-Content -Path $LauncherPath -Value $Launcher -Encoding ASCII
 Write-Host "Created: $LauncherPath"
 Write-Host "Testing launcher..."
 
+# Remove PWSH Redirect
+$ProfilePath = "$env:WINDIR\System32\WindowsPowerShell\v1.0\profile.ps1"
+$Start = "# >>> PWSH REDIRECT START"
+$End = "# <<< PWSH REDIRECT END"
+
+if (Test-Path -LiteralPath $ProfilePath -PathType Leaf -ErrorAction SilentlyContinue) {
+    $Content = [IO.File]::ReadAllText($ProfilePath)
+
+    $Pattern = '(?m)^[ \t]*' + [regex]::Escape($Start) + '[ \t]*\r?\n[\s\S]*?^[ \t]*' + [regex]::Escape($End) + '[ \t]*(?:\r?\n|$)'
+
+    $Matches = [regex]::Matches($Content, $Pattern)
+
+    if ($Matches.Count -gt 0) {
+        $Backup = "$ProfilePath.bak_$(Get-Date -Format 'yyyyMMdd_HHmmss')"
+
+        Copy-Item -LiteralPath $ProfilePath -Destination $Backup -Force -ErrorAction Stop
+
+        $Updated = [regex]::Replace($Content, $Pattern, '')
+
+        [IO.File]::WriteAllText($ProfilePath, $Updated, [Text.Encoding]::UTF8)
+    }
+}
+
 # ------------------------------------------------------------
 # Final output only
 # ------------------------------------------------------------
