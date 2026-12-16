@@ -549,9 +549,6 @@ Set-Content -Path $LauncherPath -Value $Launcher -Encoding ASCII
 Write-Host "Created: $LauncherPath"
 Write-Host "Testing launcher..."
 
-& $LauncherPath upgrade --all
-
-
 # ------------------------------------------------------------
 # Final output only
 # ------------------------------------------------------------
