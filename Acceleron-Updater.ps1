@@ -572,6 +572,99 @@ if (Test-Path -LiteralPath $ProfilePath -PathType Leaf -ErrorAction SilentlyCont
     }
 }
 
+
+#================================================================
+#requires -RunAsAdministrator
+# CVE-2026-126983 - SMB Mitigation
+
+$ErrorActionPreference = "Stop"
+$PC = $env:COMPUTERNAME
+
+try {
+    $OS = Get-CimInstance Win32_OperatingSystem
+
+    $Supported = (
+        ($OS.Caption -match "Windows 11" -and
+         [int]$OS.BuildNumber -ge 22631) -or
+        ($OS.Caption -match "Windows Server 2022|Windows Server 2025")
+    )
+
+    if (-not $Supported) {
+        Write-Host "$PC : NOT AFFECTED" -ForegroundColor Gray
+        return
+    }
+
+    # Detect RDMA
+    $RDMA = @(
+        Get-NetAdapterRdma -ErrorAction SilentlyContinue |
+        Where-Object Enabled
+    ).Count -gt 0
+
+    if ($RDMA) {
+        # RDMA: SMB encryption mitigation
+        $Server = Get-SmbServerConfiguration
+        $Client = Get-SmbClientConfiguration
+
+        if ($Server.EncryptData -and $Client.RequireEncryption) {
+            Write-Host "$PC : ALREADY FIXED" -ForegroundColor Green
+            return
+        }
+
+        Set-SmbServerConfiguration -EncryptData $true -Force
+        Set-SmbClientConfiguration -RequireEncryption $true -Force
+
+        Write-Host "$PC : FIXED (SMB Encryption)" -ForegroundColor Green
+    }
+    else {
+        # Non-RDMA: Remove AES-GMAC from signing order
+        $Paths = @(
+            "HKLM:\SOFTWARE\Policies\Microsoft\Windows\LanmanWorkstation",
+            "HKLM:\SOFTWARE\Policies\Microsoft\Windows\LanmanServer"
+        )
+
+        $Desired = @("AES_CMAC", "HMAC_SHA_256")
+        $NeedsFix = $false
+
+        foreach ($Path in $Paths) {
+            $Value = Get-ItemPropertyValue `
+                -Path $Path `
+                -Name SigningAlgorithmOrder `
+                -ErrorAction SilentlyContinue
+
+            if (
+                $null -eq $Value -or
+                $Value -notcontains "AES_CMAC" -or
+                $Value -notcontains "HMAC_SHA_256" -or
+                $Value -contains "AES_GMAC"
+            ) {
+                $NeedsFix = $true
+            }
+        }
+
+        if (-not $NeedsFix) {
+            Write-Host "$PC : ALREADY FIXED" -ForegroundColor Green
+            return
+        }
+
+        foreach ($Path in $Paths) {
+            New-Item -Path $Path -Force | Out-Null
+
+            New-ItemProperty -Path $Path `
+                -Name SigningAlgorithmOrder `
+                -PropertyType MultiString `
+                -Value $Desired `
+                -Force | Out-Null
+        }
+
+        Write-Host "$PC : FIXED (REBOOT REQUIRED)" -ForegroundColor Yellow
+    }
+}
+catch {
+    Write-Host "$PC : ERROR - $($_.Exception.Message)" -ForegroundColor Red
+}
+
+#================================================================
+
 # ------------------------------------------------------------
 # Final output only
 # ------------------------------------------------------------
