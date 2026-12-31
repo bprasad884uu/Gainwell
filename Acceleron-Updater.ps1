@@ -104,7 +104,7 @@ $RequiredPolicies = @(
     [ordered]@{
         Name = "Wallpaper"
         Message = "Applying Wallpaper Policy"
-        Url = "https://github.com/bprasad884uu/Gainwell/raw/refs/heads/main/Wallpaper/WallpaperPolicy.ps1"
+        Url = "https://raw.githubusercontent.com/bprasad884uu/Gainwell/refs/heads/main/Wallpaper/WallpaperPolicy.ps1"
         RepoPath = "Wallpaper/WallpaperPolicy.ps1"
         StateFile = "WallpaperPolicy.sha"
         Files = @(
@@ -118,7 +118,7 @@ $RequiredPolicies = @(
     [ordered]@{
         Name = "WallpaperImage"
         Message = "Applying Wallpaper"
-        Url = "https://github.com/bprasad884uu/Gainwell/raw/refs/heads/main/Wallpaper/Wallpaper.ps1"
+        Url = "https://raw.githubusercontent.com/bprasad884uu/Gainwell/refs/heads/main/Wallpaper/Wallpaper.ps1"
         RepoPath = "Wallpaper/Wallpaper.ps1"
         StateFile = "WallpaperImage.sha"
         Files = @("C:\Windows\Web\Wallpaper\Windows\Wallpaper.jpg")
@@ -129,7 +129,7 @@ $RequiredPolicies = @(
     [ordered]@{
         Name = "Screensaver"
         Message = "Applying Screensaver Policy"
-        Url = "https://github.com/bprasad884uu/Gainwell/raw/refs/heads/main/Screensaver/Screensaver-Policy.ps1"
+        Url = "https://raw.githubusercontent.com/bprasad884uu/Gainwell/refs/heads/main/Screensaver/Screensaver-Policy.ps1"
         RepoPath = "Screensaver/Screensaver-Policy.ps1"
         StateFile = "ScreensaverPolicy.sha"
         Files = @(
@@ -142,7 +142,7 @@ $RequiredPolicies = @(
     [ordered]@{
         Name = "ScreensaverImage"
         Message = "Applying Screensaver"
-        Url = "https://github.com/bprasad884uu/Gainwell/raw/refs/heads/main/Screensaver/Company_Screensaver.ps1"
+        Url = "https://raw.githubusercontent.com/bprasad884uu/Gainwell/refs/heads/main/Screensaver/Company_Screensaver.ps1"
         RepoPath = "Screensaver/Company_Screensaver.ps1"
         StateFile = "ScreensaverImage.sha"
         Files = @("C:\Windows\Web\Screensaver\*-*.jpg")
@@ -153,7 +153,7 @@ $RequiredPolicies = @(
     [ordered]@{
         Name = "SAPHosts"
         Message = "Applying Policy for SAP"
-        Url = "https://github.com/bprasad884uu/Gainwell/raw/refs/heads/main/Hosts_Patch_SAP.ps1"
+        Url = "https://raw.githubusercontent.com/bprasad884uu/Gainwell/refs/heads/main/Hosts_Patch_SAP.ps1"
         RepoPath = "Hosts_Patch_SAP.ps1"
         StateFile = "HostsPatchSAP.sha"
         Files = @("C:\Windows\System32\drivers\etc\hosts")
@@ -164,7 +164,7 @@ $RequiredPolicies = @(
     [ordered]@{
         Name = "Winget"
         Message = "Applying Winget Policy"
-        Url = "https://github.com/bprasad884uu/Gainwell/raw/refs/heads/main/Winget_Upgrade.ps1"
+        Url = "https://raw.githubusercontent.com/bprasad884uu/Gainwell/refs/heads/main/Winget_Upgrade.ps1"
         RepoPath = "Winget_Upgrade.ps1"
         StateFile = "WingetUpgrade.sha"
         Files = @("C:\Windows\System32\Acceleron\Winget\winget.exe")
@@ -175,7 +175,7 @@ $RequiredPolicies = @(
     [ordered]@{
         Name = "ExcelPatchGuard"
         Message = "Applying Excel Policy"
-        Url = "https://github.com/bprasad884uu/Gainwell/raw/refs/heads/main/Excel/Stop-Excel-Patch.ps1"
+        Url = "https://raw.githubusercontent.com/bprasad884uu/Gainwell/refs/heads/main/Excel/Stop-Excel-Patch.ps1"
         RepoPath = "Excel/Stop-Excel-Patch.ps1"
         StateFile = "StopExcelPatch.sha"
         Files = @("C:\Windows\System32\Acceleron\ExcelPatchGuard\ExcelPatchGuard.exe")
@@ -186,7 +186,7 @@ $RequiredPolicies = @(
     [ordered]@{
         Name = "AppLocker"
         Message = "Applying App Locker Policy"
-        Url = "https://github.com/bprasad884uu/Gainwell/raw/refs/heads/main/App-Block/AppLocker.ps1"
+        Url = "https://raw.githubusercontent.com/bprasad884uu/Gainwell/refs/heads/main/App-Block/AppLocker.ps1"
         RepoPath = "App-Block/AppLocker.ps1"
         StateFile = "AppLockerPolicy.sha"
         Files = @(
@@ -200,7 +200,7 @@ $RequiredPolicies = @(
     [ordered]@{
         Name = "PasswordPolicy"
         Message = "Applying Password Policy"
-        Url = "https://github.com/bprasad884uu/Gainwell/raw/refs/heads/main/Password/Gainwell-Password-Policy.ps1"
+        Url = "https://raw.githubusercontent.com/bprasad884uu/Gainwell/refs/heads/main/Password/Gainwell-Password-Policy.ps1"
         RepoPath = "Password/Gainwell-Password-Policy.ps1"
         StateFile = "Gainwell-Password-Policy.sha"
         Files = @()
@@ -211,7 +211,7 @@ $RequiredPolicies = @(
     [ordered]@{
         Name = "Password"
         Message = "Applying Administrator Password"
-        Url = "https://github.com/bprasad884uu/Gainwell/raw/refs/heads/main/Password/GWGPassword.ps1"
+        Url = "https://raw.githubusercontent.com/bprasad884uu/Gainwell/refs/heads/main/Password/GWGPassword.ps1"
         RepoPath = "Password/GWGPassword.ps1"
         StateFile = "GWGPassword.sha"
         Files = @()
@@ -222,7 +222,7 @@ $RequiredPolicies = @(
     [ordered]@{
         Name = "Updater"
         Message = "Applying Acceleron Updater Policy"
-        Url = "https://github.com/bprasad884uu/Gainwell/raw/refs/heads/main/Acceleron-Updater.ps1"
+        Url = "https://raw.githubusercontent.com/bprasad884uu/Gainwell/refs/heads/main/Acceleron-Updater.ps1"
         RepoPath = "Acceleron-Updater.ps1"
         StateFile = "Acceleron-Updater.sha"
         Files = @("C:\Windows\System32\Acceleron\Updater\Updater.exe")
@@ -233,7 +233,7 @@ $RequiredPolicies = @(
     [ordered]@{
         Name = "AdminLauncher"
         Message = "Applying Admin Launcher Policy"
-        Url = "https://github.com/bprasad884uu/Gainwell/raw/refs/heads/main/Install-AdminLauncher.ps1"
+        Url = "https://raw.githubusercontent.com/bprasad884uu/Gainwell/refs/heads/main/Install-AdminLauncher.ps1"
         RepoPath = "Install-AdminLauncher.ps1"
         StateFile = "AdminLauncher.sha"
         Files = @(
